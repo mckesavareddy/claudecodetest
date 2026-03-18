@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tic Tac Toe</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #1a1a2e;
+      font-family: 'Segoe UI', sans-serif;
+      color: #eee;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 1rem;
+      letter-spacing: 4px;
+      color: #e94560;
+    }
+
+    #status {
+      font-size: 1.2rem;
+      margin-bottom: 1.5rem;
+      height: 1.6rem;
+      color: #a8dadc;
+    }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(3, 110px);
+      grid-template-rows: repeat(3, 110px);
+      gap: 8px;
+    }
+
+    .cell {
+      background: #16213e;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 3rem;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      user-select: none;
+    }
+
+    .cell:hover:not(.taken) {
+      background: #0f3460;
+      transform: scale(1.05);
+    }
+
+    .cell.x { color: #e94560; }
+    .cell.o { color: #a8dadc; }
+
+    .cell.win {
+      background: #0f3460;
+      animation: pulse 0.5s ease;
+    }
+
+    @keyframes pulse {
+      0%   { transform: scale(1); }
+      50%  { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+
+    #controls {
+      margin-top: 1.8rem;
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+    }
+
+    button {
+      padding: 0.6rem 1.6rem;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    button:hover { opacity: 0.85; }
+
+    #restart {
+      background: #e94560;
+      color: #fff;
+    }
+
+    #mode-toggle {
+      background: #0f3460;
+      color: #a8dadc;
+      border: 1px solid #a8dadc;
+    }
+
+    #score {
+      margin-top: 1.4rem;
+      display: flex;
+      gap: 2.5rem;
+      font-size: 0.95rem;
+      color: #888;
+    }
+
+    #score span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    #score strong { font-size: 1.5rem; color: #eee; }
+  </style>
+</head>
+<body>
+  <h1>TIC TAC TOE</h1>
+  <div id="status">X's turn</div>
+  <div id="board"></div>
+  <div id="controls">
+    <button id="restart">Restart</button>
+    <button id="mode-toggle">vs Computer: OFF</button>
+  </div>
+  <div id="score">
+    <span>X <strong id="sx">0</strong></span>
+    <span>Draws <strong id="sd">0</strong></span>
+    <span>O <strong id="so">0</strong></span>
+  </div>
+
+  <script>
+    const board = document.getElementById('board');
+    const status = document.getElementById('status');
+    const restartBtn = document.getElementById('restart');
+    const modeBtn = document.getElementById('mode-toggle');
+
+    let cells, gameState, current, gameOver, vsComputer;
+    let score = { X: 0, O: 0, D: 0 };
+    vsComputer = false;
+
+    const WINS = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+
+    function init() {
+      gameState = Array(9).fill(null);
+      current = 'X';
+      gameOver = false;
+      board.innerHTML = '';
+      cells = [];
+
+      for (let i = 0; i < 9; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.dataset.i = i;
+        cell.addEventListener('click', onCellClick);
+        board.appendChild(cell);
+        cells.push(cell);
+      }
+
+      setStatus(`${current}'s turn`);
+    }
+
+    function onCellClick(e) {
+      const i = +e.currentTarget.dataset.i;
+      if (gameOver || gameState[i]) return;
+      play(i);
+      if (!gameOver && vsComputer && current === 'O') {
+        setTimeout(computerMove, 300);
+      }
+    }
+
+    function play(i) {
+      gameState[i] = current;
+      cells[i].textContent = current;
+      cells[i].classList.add('taken', current.toLowerCase());
+
+      const win = checkWin();
+      if (win) {
+        win.forEach(idx => cells[idx].classList.add('win'));
+        score[current]++;
+        updateScore();
+        setStatus(`${current} wins!`);
+        gameOver = true;
+      } else if (gameState.every(Boolean)) {
+        score.D++;
+        updateScore();
+        setStatus("It's a draw!");
+        gameOver = true;
+      } else {
+        current = current === 'X' ? 'O' : 'X';
+        setStatus(vsComputer && current === 'O' ? "Computer's turn..." : `${current}'s turn`);
+      }
+    }
+
+    function checkWin() {
+      for (const combo of WINS) {
+        if (combo.every(i => gameState[i] === current)) return combo;
+      }
+      return null;
+    }
+
+    function computerMove() {
+      if (gameOver) return;
+      const move = bestMove();
+      play(move);
+    }
+
+    function bestMove() {
+      // Try to win
+      for (let i = 0; i < 9; i++) {
+        if (!gameState[i]) {
+          gameState[i] = 'O';
+          if (checkWinFor('O')) { gameState[i] = null; return i; }
+          gameState[i] = null;
+        }
+      }
+      // Block X
+      for (let i = 0; i < 9; i++) {
+        if (!gameState[i]) {
+          gameState[i] = 'X';
+          if (checkWinFor('X')) { gameState[i] = null; return i; }
+          gameState[i] = null;
+        }
+      }
+      // Center
+      if (!gameState[4]) return 4;
+      // Corner
+      for (const c of [0,2,6,8]) if (!gameState[c]) return c;
+      // Any
+      return gameState.findIndex(v => !v);
+    }
+
+    function checkWinFor(player) {
+      return WINS.some(combo => combo.every(i => gameState[i] === player));
+    }
+
+    function setStatus(msg) { status.textContent = msg; }
+
+    function updateScore() {
+      document.getElementById('sx').textContent = score.X;
+      document.getElementById('so').textContent = score.O;
+      document.getElementById('sd').textContent = score.D;
+    }
+
+    restartBtn.addEventListener('click', init);
+
+    modeBtn.addEventListener('click', () => {
+      vsComputer = !vsComputer;
+      modeBtn.textContent = `vs Computer: ${vsComputer ? 'ON' : 'OFF'}`;
+      score = { X: 0, O: 0, D: 0 };
+      updateScore();
+      init();
+    });
+
+    init();
+  </script>
+</body>
+</html>

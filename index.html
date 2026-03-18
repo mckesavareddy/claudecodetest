@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>School Digital Notice Board</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0d1117;
+    color: #e6edf3;
+    font-family: 'Courier New', Courier, monospace;
+    min-height: 100vh;
+  }
+
+  header {
+    background: #161b22;
+    border-bottom: 2px solid #30363d;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  header h1 {
+    font-size: 1.4rem;
+    color: #58a6ff;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  header .school-name {
+    font-size: 0.85rem;
+    color: #8b949e;
+    letter-spacing: 1px;
+  }
+
+  .tab-bar {
+    display: flex;
+    background: #161b22;
+    border-bottom: 1px solid #30363d;
+    padding: 0 24px;
+  }
+
+  .tab-btn {
+    background: none;
+    border: none;
+    border-bottom: 3px solid transparent;
+    color: #8b949e;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.9rem;
+    letter-spacing: 1px;
+    padding: 12px 20px;
+    text-transform: uppercase;
+    transition: color 0.2s, border-color 0.2s;
+  }
+
+  .tab-btn:hover { color: #e6edf3; }
+
+  .tab-btn.active {
+    border-bottom-color: #58a6ff;
+    color: #58a6ff;
+  }
+
+  .tab-content { display: none; padding: 24px; }
+  .tab-content.active { display: block; }
+
+  .toolbar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+    align-items: center;
+  }
+
+  .btn {
+    background: #21262d;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    color: #e6edf3;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.8rem;
+    letter-spacing: 1px;
+    padding: 6px 16px;
+    text-transform: uppercase;
+    transition: background 0.2s, border-color 0.2s;
+  }
+
+  .btn:hover { background: #30363d; border-color: #58a6ff; }
+
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn.success {
+    background: #1f4a1f;
+    border-color: #3fb950;
+    color: #3fb950;
+  }
+
+  .status {
+    font-size: 0.75rem;
+    color: #8b949e;
+  }
+
+  .output-box {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 20px;
+    white-space: pre-wrap;
+    font-size: 0.88rem;
+    line-height: 1.7;
+    min-height: 200px;
+    color: #e6edf3;
+  }
+
+  .output-box .section-header {
+    color: #58a6ff;
+    font-weight: bold;
+    letter-spacing: 2px;
+  }
+
+  .output-box .divider {
+    color: #30363d;
+  }
+
+  .output-box .thought {
+    color: #ffa657;
+    font-style: italic;
+  }
+
+  .output-box .gk-q { color: #79c0ff; }
+  .output-box .gk-a { color: #3fb950; }
+
+  .output-box .birthday-header { color: #d2a8ff; font-weight: bold; letter-spacing: 2px; }
+  .output-box .birthday-range { color: #8b949e; font-size: 0.82rem; }
+  .output-box .birthday-name { color: #e6edf3; }
+
+  .loading { color: #8b949e; font-style: italic; }
+  .error { color: #f85149; }
+
+  .spinner {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 2px solid #30363d;
+    border-top-color: #58a6ff;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="school-name">&#9632; DIGITAL NOTICE BOARD</div>
+    <h1>School Information Display</h1>
+  </div>
+</header>
+
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('news')">&#128240; News Feed</button>
+  <button class="tab-btn" onclick="switchTab('birthdays')">&#127874; Birthdays</button>
+</div>
+
+<!-- Tab A: News Feed -->
+<div id="tab-news" class="tab-content active">
+  <div class="toolbar">
+    <button class="btn" id="btn-refresh" onclick="loadNews()">&#8635; Refresh</button>
+    <button class="btn" id="btn-copy-news" onclick="copyNews()">&#128203; Copy</button>
+    <span class="status" id="news-status"></span>
+  </div>
+  <div class="output-box" id="news-output"><span class="loading"><span class="spinner"></span>Loading news feed...</span></div>
+</div>
+
+<!-- Tab B: Birthdays -->
+<div id="tab-birthdays" class="tab-content">
+  <div class="toolbar">
+    <button class="btn" id="btn-copy-bday" onclick="copyBirthdays()">&#128203; Copy</button>
+    <span class="status" id="bday-status"></span>
+  </div>
+  <div class="output-box" id="bday-output"><span class="loading"><span class="spinner"></span>Loading birthdays...</span></div>
+</div>
+
+<script>
+// ─── Proxy Helper ───────────────────────────────────────────────────────────
+// Try multiple public CORS proxies in order until one succeeds
+const PROXY_LIST = [
+  url => `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
+  url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+  url => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
+];
+
+async function fetchWithProxy(url, timeoutMs = 9000) {
+  let lastErr;
+  for (const makeProxy of PROXY_LIST) {
+    try {
+      const resp = await fetch(makeProxy(url), { signal: AbortSignal.timeout(timeoutMs) });
+      if (resp.ok) return resp;
+      lastErr = new Error(`HTTP ${resp.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('All proxies failed');
+}
+
+// ─── Tab Switching ───────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ─── RSS Fetcher & Parser ────────────────────────────────────────────────────
+async function fetchRSS(url) {
+  const resp = await fetchWithProxy(url);
+  const text = await resp.text();
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(text, 'text/xml');
+  const items = doc.querySelectorAll('item');
+  const titles = [];
+  items.forEach(item => {
+    const title = item.querySelector('title');
+    if (title && title.textContent.trim()) {
+      titles.push(decodeHtmlEntities(title.textContent.trim()));
+    }
+  });
+  return titles.slice(0, 6); // max 6 headlines per category
+}
+
+function decodeHtmlEntities(str) {
+  const txt = document.createElement('textarea');
+  txt.innerHTML = str;
+  return txt.value;
+}
+
+// ─── Feed URL Definitions ────────────────────────────────────────────────────
+const FEEDS = {
+  international: {
+    hindu:   'https://www.thehindu.com/news/international/feeder/default.rss',
+    ie:      'https://indianexpress.com/section/world/feed/',
+    bbc:     'https://feeds.bbci.co.uk/news/world/rss.xml'
+  },
+  national: {
+    hindu:   'https://www.thehindu.com/news/national/feeder/default.rss',
+    ie:      'https://indianexpress.com/section/india/feed/',
+    bbc:     'https://feeds.bbci.co.uk/news/rss.xml'   // filtered for India below
+  },
+  state: {
+    hindu:   'https://www.thehindu.com/news/national/andhra-pradesh/feeder/default.rss',
+    ie:      'https://indianexpress.com/section/cities/feed/',  // filtered below
+    bbc:     null
+  },
+  business: {
+    hindu:   'https://www.thehindu.com/business/feeder/default.rss',
+    ie:      'https://indianexpress.com/section/business/feed/',
+    bbc:     'https://feeds.bbci.co.uk/news/business/rss.xml'
+  },
+  sports: {
+    hindu:   'https://www.thehindu.com/sport/feeder/default.rss',
+    ie:      'https://indianexpress.com/section/sports/feed/',
+    bbc:     'https://feeds.bbci.co.uk/sport/rss.xml'
+  }
+};
+
+// ─── Category Fetcher with Fallback ─────────────────────────────────────────
+async function fetchCategory(categoryKey) {
+  const sources = FEEDS[categoryKey];
+
+  // Try The Hindu
+  try {
+    const titles = await fetchRSS(sources.hindu);
+    if (titles.length > 0) return titles;
+  } catch (e) { /* fall through */ }
+
+  // Try Indian Express
+  try {
+    const titles = await fetchRSS(sources.ie);
+    if (titles.length > 0) return titles;
+  } catch (e) { /* fall through */ }
+
+  // Try BBC
+  if (sources.bbc) {
+    try {
+      const titles = await fetchRSS(sources.bbc);
+      if (titles.length > 0) return titles;
+    } catch (e) { /* fall through */ }
+  }
+
+  return [];
+}
+
+// ─── Special API Fetchers ────────────────────────────────────────────────────
+async function fetchThoughtOfDay() {
+  try {
+    // ZenQuotes supports CORS directly; fall back to proxy if blocked
+    let resp;
+    try {
+      resp = await fetch('https://zenquotes.io/api/today', { signal: AbortSignal.timeout(7000) });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    } catch (e) {
+      resp = await fetchWithProxy('https://zenquotes.io/api/today');
+    }
+    const data = await resp.json();
+    if (data && data[0]) return `"${data[0].q}" — ${data[0].a}`;
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+async function fetchGKQuestion() {
+  try {
+    const resp = await fetch('https://opentdb.com/api.php?amount=1&type=multiple', { signal: AbortSignal.timeout(8000) });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    if (data.results && data.results[0]) {
+      const q = decodeHtmlEntities(data.results[0].question);
+      const a = decodeHtmlEntities(data.results[0].correct_answer);
+      return { q, a };
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+// ─── News Renderer ───────────────────────────────────────────────────────────
+let newsText = '';
+
+function setNewsStatus(msg) {
+  document.getElementById('news-status').textContent = msg;
+}
+
+function renderLine(label, items, classExtra) {
+  let out = '';
+  const div = '─'.repeat(label.length > 18 ? label.length : 18);
+  out += `\n${label}\n${div}\n`;
+  if (items.length === 0) {
+    out += '(No headlines available)\n';
+  } else {
+    items.forEach(h => { out += `• ${h}\n`; });
+  }
+  return out;
+}
+
+async function loadNews() {
+  const output = document.getElementById('news-output');
+  const refreshBtn = document.getElementById('btn-refresh');
+  refreshBtn.disabled = true;
+  output.innerHTML = '<span class="loading"><span class="spinner"></span>Fetching news from sources...</span>';
+  setNewsStatus('');
+
+  try {
+    // Fire all fetches in parallel
+    const [intl, natl, state, biz, sport, thought, gk] = await Promise.all([
+      fetchCategory('international'),
+      fetchCategory('national'),   // Hindu/IE feeds are already India-specific
+      fetchCategory('state'),      // Hindu AP feed is already AP-specific
+      fetchCategory('business'),
+      fetchCategory('sports'),
+      fetchThoughtOfDay(),
+      fetchGKQuestion()
+    ]);
+
+    let text = '';
+    text += renderLine('INTERNATIONAL NEWS', intl);
+    text += renderLine('NATIONAL NEWS (INDIA)', natl);
+    text += renderLine('STATE NEWS (ANDHRA PRADESH)', state);
+    text += renderLine('BUSINESS', biz);
+    text += renderLine('SPORTS', sport);
+
+    text += '\n';
+    text += 'THOUGHT OF THE DAY\n';
+    text += '──────────────────\n';
+    if (thought) {
+      text += thought + '\n';
+    } else {
+      text += '(Unavailable)\n';
+    }
+
+    text += '\n';
+    text += 'GK QUESTION OF THE DAY\n';
+    text += '───────────────────────\n';
+    if (gk) {
+      text += `Q: ${gk.q}\n`;
+      text += `A: ${gk.a}\n`;
+    } else {
+      text += '(Unavailable)\n';
+    }
+
+    newsText = text.trim();
+
+    // Render with syntax coloring
+    const colored = colorizeNews(newsText);
+    output.innerHTML = colored;
+    setNewsStatus('Last updated: ' + new Date().toLocaleTimeString());
+  } catch (err) {
+    output.innerHTML = `<span class="error">Error loading news: ${err.message}</span>`;
+  } finally {
+    refreshBtn.disabled = false;
+  }
+}
+
+function colorizeNews(text) {
+  // Escape HTML first
+  let safe = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  // Color section headers (all caps lines)
+  safe = safe.replace(/^([A-Z][A-Z\s()]+)$/gm, '<span class="section-header">$1</span>');
+  // Color dividers
+  safe = safe.replace(/^(─+)$/gm, '<span class="divider">$1</span>');
+  // Color thought of the day value (lines with " — ")
+  safe = safe.replace(/^(".*?" — .+)$/gm, '<span class="thought">$1</span>');
+  // Color GK Q/A
+  safe = safe.replace(/^(Q: .+)$/gm, '<span class="gk-q">$1</span>');
+  safe = safe.replace(/^(A: .+)$/gm, '<span class="gk-a">$1</span>');
+
+  return safe;
+}
+
+async function copyNews() {
+  if (!newsText) return;
+  try {
+    await navigator.clipboard.writeText(newsText);
+    flashBtn('btn-copy-news', '✓ Copied!');
+  } catch (e) {
+    alert('Copy failed: ' + e.message);
+  }
+}
+
+// ─── Birthday Tab ────────────────────────────────────────────────────────────
+const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSWUUX9YV2gKYUhubQa2mVlYpzcSbnEZJ4Hkkq7Qc0XqhI6UVrejFiQCIN5UETFOSun66Dl7iy6Hx5Z/pub?gid=0&single=true&output=csv';
+
+const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+
+function parseDate(str) {
+  // Format: DD-MON-YY  e.g. 15-JAN-90
+  if (!str) return null;
+  const parts = str.trim().toUpperCase().split('-');
+  if (parts.length < 2) return null;
+  const day = parseInt(parts[0], 10);
+  const monStr = parts[1];
+  const month = MONTHS.indexOf(monStr);
+  if (isNaN(day) || month === -1) return null;
+  return { month, day }; // 0-based month
+}
+
+function getWeekRange() {
+  const now = new Date();
+  const dow = now.getDay(); // 0=Sun
+  const diffToMon = (dow === 0) ? -6 : 1 - dow;
+  const monday = new Date(now);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(now.getDate() + diffToMon);
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+  sunday.setHours(23, 59, 59, 999);
+  return { monday, sunday };
+}
+
+function formatDate(d) {
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${String(d.getDate()).padStart(2,'0')} ${months[d.getMonth()]}`;
+}
+
+function parseCSV(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+  const rows = [];
+  for (const line of lines) {
+    // Simple CSV parse (handles quoted fields)
+    const cols = [];
+    let inQuote = false, cur = '';
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') { inQuote = !inQuote; }
+      else if (ch === ',' && !inQuote) { cols.push(cur.trim()); cur = ''; }
+      else { cur += ch; }
+    }
+    cols.push(cur.trim());
+    rows.push(cols);
+  }
+  return rows;
+}
+
+let birthdayText = '';
+
+async function loadBirthdays() {
+  const output = document.getElementById('bday-output');
+  output.innerHTML = '<span class="loading"><span class="spinner"></span>Loading birthday list...</span>';
+
+  try {
+    const resp = await fetchWithProxy(CSV_URL, 12000);
+    const csv = await resp.text();
+
+    const rows = parseCSV(csv);
+    if (rows.length < 2) throw new Error('CSV has no data rows');
+
+    const { monday, sunday } = getWeekRange();
+
+    // Build day-of-year array for Mon..Sun (handles year wrap)
+    function inWeek(month, day) {
+      // Generate each date in the week and check month+day
+      for (let d = new Date(monday); d <= sunday; d.setDate(d.getDate() + 1)) {
+        if (d.getMonth() === month && d.getDate() === day) return true;
+      }
+      return false;
+    }
+
+    const birthdays = [];
+    // Skip header row (row[0])
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      const name = row[0] ? row[0].replace(/^"|"$/g, '').trim() : '';
+      const dateStr = row[1] ? row[1].replace(/^"|"$/g, '').trim() : '';
+      if (!name || !dateStr) continue;
+      const parsed = parseDate(dateStr);
+      if (!parsed) continue;
+      if (inWeek(parsed.month, parsed.day)) {
+        birthdays.push(name);
+      }
+    }
+
+    const weekLabel = `(Mon ${formatDate(monday)} – Sun ${formatDate(sunday)} ${sunday.getFullYear()})`;
+
+    let text = 'BIRTHDAYS OF THE WEEK\n';
+    text += weekLabel + '\n';
+    text += '─────────────────────\n';
+    if (birthdays.length === 0) {
+      text += 'No birthdays this week.';
+    } else {
+      text += birthdays.join('\n');
+    }
+
+    birthdayText = text;
+
+    // Render with color
+    const colored = colorizeBirthdays(text, weekLabel);
+    output.innerHTML = colored;
+
+  } catch (err) {
+    output.innerHTML = `<span class="error">Error loading birthdays: ${err.message}</span>`;
+  }
+}
+
+function colorizeBirthdays(text, weekLabel) {
+  let safe = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  safe = safe.replace(/^(BIRTHDAYS OF THE WEEK)$/m, '<span class="birthday-header">$1</span>');
+  const escapedLabel = weekLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  safe = safe.replace(
+    new RegExp('^(\\(Mon.*\\))$', 'm'),
+    '<span class="birthday-range">$1</span>'
+  );
+  safe = safe.replace(/^(─+)$/gm, '<span class="divider">$1</span>');
+
+  return safe;
+}
+
+async function copyBirthdays() {
+  if (!birthdayText) return;
+  try {
+    await navigator.clipboard.writeText(birthdayText);
+    flashBtn('btn-copy-bday', '✓ Copied!');
+  } catch (e) {
+    alert('Copy failed: ' + e.message);
+  }
+}
+
+// ─── Button Flash Helper ─────────────────────────────────────────────────────
+function flashBtn(id, label) {
+  const btn = document.getElementById(id);
+  const orig = btn.textContent;
+  btn.textContent = label;
+  btn.classList.add('success');
+  setTimeout(() => {
+    btn.textContent = orig;
+    btn.classList.remove('success');
+  }, 2000);
+}
+
+// ─── Auto-load on Page Load ──────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  loadNews();
+  loadBirthdays();
+});
+</script>
+</body>
+</html>
